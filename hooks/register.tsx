@@ -157,6 +157,22 @@ async function setResult($: EngineInterface, title: string, md: string) {
 const readStart = async ($: EngineInterface) => parseOr<StartStep>(await read($, startAtom), { step: 'menu' })
 const setStart = ($: EngineInterface, v: StartStep) => update($, startAtom, () => JSON.stringify(v))
 // ①② アプリ一覧を読んで選ばせる。読み終わる前に戻る・別の段に進んでいたら書かない
+// v1.2.3 最近使ったアプリ(番号だけ・5 件)。セッションをまたいで持つ。アプリが多い時の一覧の先頭に出す
+const RECENT_KEY = 'recentApps'
+async function readRecent($: EngineInterface): Promise<string[]> {
+  const v = await $.store.get(RECENT_KEY).catch(() => undefined)
+  return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && /^\d+$/.test(x)).slice(0, 5) : []
+}
+async function rememberApp($: EngineInterface, id: string) {
+  if (!/^\d+$/.test(id)) return
+  const old = await readRecent($)
+  await $.store.set(RECENT_KEY, [id, ...old.filter(x => x !== id)].slice(0, 5)).catch(() => undefined)
+}
+// v1.2.3 一覧の絞り込みの文字。読み終わった同じ段の時だけ書く
+async function startFilter($: EngineInterface, q: string) {
+  const cur = await readStart($)
+  if ((cur.step === 'create' || cur.step === 'fix') && cur.apps) await setStart($, { ...cur, q })
+}
 async function startApps($: EngineInterface, step: 'create' | 'fix') {
   await setStart($, { step, apps: null })
   const r = await runToolSafe($, 'kin-loop.mjs', ['apps'])
@@ -164,7 +180,8 @@ async function startApps($: EngineInterface, step: 'create' | 'fix') {
     ? ((r.json.apps ?? []) as Record<string, unknown>[]).map(a => ({ id: String(a.appId ?? ''), name: String(a.name ?? '') })).filter(a => /^\d+$/.test(a.id))
     : []
   if (r.json?.mode) await update($, envMode, () => String(r.json?.mode))
-  if ((await readStart($)).step === step) await setStart($, { step, apps })
+  const recent = await readRecent($)
+  if ((await readStart($)).step === step) await setStart($, { step, apps, ...(recent.length ? { recent } : {}) })
 }
 // ② 選んだアプリに付いているプラグイン名(名前だけ)
 async function startPlugins($: EngineInterface, appId: string) {
@@ -1756,6 +1773,7 @@ export const register: Register = on => {
       await pushDigest($, 'form', md)
       if (r.json?.ok) {
         await update($, target, () => arg)
+        await rememberApp($, arg)
         const fm: FormMapData = {
           appId: arg,
           ...(typeof r.json.appName === 'string' ? { appName: r.json.appName } : {}),
@@ -2020,8 +2038,9 @@ export const register: Register = on => {
       onFix: () => void startApps($, 'fix'),
       onConn: () => void (wide ? toggleConn($) : openSetup($)),
       onBack: () => void setStart($, { step: 'menu' }),
-      onPickCreateApp: id => void $.prompt.fill({ text: createPrompt(id), mode: 'replace' }).catch(() => undefined),
-      onPickFixApp: id => void startPlugins($, id),
+      onPickCreateApp: id => { void rememberApp($, id); void $.prompt.fill({ text: createPrompt(id), mode: 'replace' }).catch(() => undefined) },
+      onPickFixApp: id => { void rememberApp($, id); void startPlugins($, id) },
+      onFilter: q => void startFilter($, q),
       onPickPlugin: name => { if (startV.step === 'fix-plugin') void $.prompt.fill({ text: fixPrompt(startV.appId, name), mode: 'replace' }).catch(() => undefined) },
     })
     // v1.1.1 反映先を選んだ後も「作る」「直す」(端末は反映前のカードだけ)

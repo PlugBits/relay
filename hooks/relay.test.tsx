@@ -2225,6 +2225,74 @@ test('v1.1 /kin alone opens the pane with no usage text; unselected pane shows �
   await m.ui.unmount()
 })
 
+// v1.2.3 アプリが 65 件以上の時: Select(64 件まで)に並べず、入力欄で絞るボタンの一覧。作る・直すの両方
+const MANY_APPS = { ok: true, apps: Array.from({ length: 189 }, (_, i) => ({ appId: String(i + 1), name: i === 150 ? '在庫(作り物)' : `アプリ${i + 1}` })) }
+test('v1.2.3 189 apps: create and fix both show a filter + buttons (no Select over 64); recent first; filter by name and number', async ($, on) => {
+  const calls: string[][] = []
+  v9Hooks(on, { ...NEXT_SCRIPT, 'kin-loop.mjs apps': MANY_APPS, 'kin-loop.mjs form': FORM_PLUGINS, 'kin-profile.mjs': PROFILE_V11 }, calls, ['terminal', 'desktop'])
+  const store = new Map<string, unknown>()
+  on('store.get', (_: unknown, e: { key: string }) => ({ value: store.get(e.key) }))
+  on('store.set', (_: unknown, e: { key: string; value: unknown }) => (store.set(e.key, e.value), { value: undefined }))
+  await $.session.start(START)
+  await $.command.run({ command: 'kin', args: '' } as any)
+  for (const surface of ['terminal', 'desktop'] as const) {
+    for (const go of ['start-create-go', 'start-fix-go']) {
+      let m = await mountAll($, PANE, surface)
+      await m.ui.press({ key: go })
+      await wait()
+      await m.ui.unmount()
+      m = await mountAll($, PANE, surface)
+      expect(await m.ui.find({ key: 'start-app' })).toBeUndefined()
+      expect(await m.ui.find({ key: 'start-filter' })).toBeDefined()
+      const btns = (await m.ui.findAll({})).filter((n: any) => String(n.key ?? '').startsWith('start-app-'))
+      expect(btns.length).toBe(20)
+      expect(m.all).toContain('他 169 件')
+      // 名前で絞る → 1 件
+      await m.ui.input({ key: 'start-filter', text: '在庫' })
+      await wait()
+      await m.ui.unmount()
+      m = await mountAll($, PANE, surface)
+      expect(await m.ui.find({ key: 'start-app-151' })).toBeDefined()
+      expect(await m.ui.find({ key: 'start-app-1' })).toBeUndefined()
+      // 番号で絞る(先頭一致)
+      await m.ui.input({ key: 'start-filter', text: '18' })
+      await wait()
+      await m.ui.unmount()
+      m = await mountAll($, PANE, surface)
+      for (const k of ['start-app-18', 'start-app-180', 'start-app-189']) expect(await m.ui.find({ key: k })).toBeDefined()
+      expect(await m.ui.find({ key: 'start-app-8' })).toBeUndefined()
+      await m.ui.press({ key: 'start-back' })
+      await wait()
+      await m.ui.unmount()
+    }
+  }
+  // 選んだアプリは「最近使った」になり、次に開いた時の先頭に出る
+  let m = await mountAll($, PANE, 'desktop')
+  await m.ui.press({ key: 'start-create-go' })
+  await wait()
+  await m.ui.unmount()
+  m = await mountAll($, PANE, 'desktop')
+  await m.ui.input({ key: 'start-filter', text: '在庫' })
+  await wait()
+  await m.ui.unmount()
+  m = await mountAll($, PANE, 'desktop')
+  await m.ui.press({ key: 'start-app-151' })
+  await wait()
+  expect(fills.at(-1)).toBe('アプリ 151 に、<やりたいこと> を作って')
+  await m.ui.press({ key: 'start-back' })
+  await wait()
+  await m.ui.unmount()
+  m = await mountAll($, PANE, 'desktop')
+  await m.ui.press({ key: 'start-create-go' })
+  await wait()
+  await m.ui.unmount()
+  m = await mountAll($, PANE, 'desktop')
+  const first = (await m.ui.findAll({})).find((n: any) => String(n.key ?? '').startsWith('start-app-'))
+  expect(String((first as any).key)).toBe('start-app-151')
+  expect(m.all).toContain('最近使った物を先に出しています')
+  await m.ui.unmount()
+})
+
 test('v1.1 head conn button lists profiles with [使う] and [接続先を追加] (setup with Inputs on desktop)', async ($, on) => {
   const calls: string[][] = []
   v9Hooks(on, { ...NEXT_SCRIPT, 'kin-profile.mjs': PROFILE_V11 }, calls)

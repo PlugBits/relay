@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { createPrompt, fixPrompt, renderStart, START_COMPOSE } from './start'
+import { createPrompt, filterApps, fixPrompt, renderStart, START_COMPOSE } from './start'
 import type { StartActions, StartStep } from './start'
 
 const apps = [{ id: '42', name: 'サンプルA' }, { id: '43', name: 'サンプルB' }, { id: '44', name: 'サンプルC' }]
@@ -71,4 +71,55 @@ test('prompts and compose section', () => {
   expect(fixPrompt('42', 'alpha')).toBe('アプリ 42 の alpha を <直したいこと> に直して')
   expect(START_COMPOSE.id).toBe('plugbits-relay-start')
   expect(START_COMPOSE.text).toContain('新しくプラグインを作る')
+})
+
+// v1.2.3 アプリが少ない時は今の動きのまま(8 件以下=ボタン・9〜64 件=Select)。65 件以上は入力欄+ボタン
+const nApps = (n: number) => Array.from({ length: n }, (_, i) => ({ id: String(i + 1), name: `アプリ${i + 1}` }))
+test('few apps unchanged: <=8 buttons, 9..64 Select (terminal and desktop)', async ($, on) => {
+  let cur = setup({ step: 'create', apps: nApps(8) })
+  on('ui.render', ($, e) => renderStart($.ui.resolve(e), e.surface, cur.v, { ...cur.a, onFilter: () => undefined }))
+  for (const surface of ['terminal', 'desktop'] as const) {
+    cur = setup({ step: 'create', apps: nApps(8) })
+    let ui = await $.ui.mount({ ...mountProps, surface } as any)
+    expect(await ui.find({ key: 'start-app-8' })).toBeDefined()
+    expect(await ui.find({ key: 'start-app' })).toBeUndefined()
+    expect(await ui.find({ key: 'start-filter' })).toBeUndefined()
+    await ui.unmount()
+    for (const n of [9, 64]) {
+      cur = setup({ step: 'fix', apps: nApps(n) })
+      ui = await $.ui.mount({ ...mountProps, requestId: `s-${surface}-${n}`, surface } as any)
+      expect(await ui.find({ key: 'start-app' })).toBeDefined()
+      expect(await ui.find({ key: 'start-filter' })).toBeUndefined()
+      await ui.select({ plugin: 'test', key: 'start-app', value: String(n) })
+      await ui.unmount()
+      expect(cur.calls).toEqual([`pf:${n}`])
+    }
+  }
+})
+
+test('65+ apps: filter + at most 20 buttons; without onFilter falls back to 30 buttons (never a Select over 64)', async ($, on) => {
+  let withFilter = true
+  const cur = setup({ step: 'create', apps: nApps(65), q: '', recent: ['60'] })
+  on('ui.render', ($, e) => renderStart($.ui.resolve(e), e.surface, cur.v, withFilter ? { ...cur.a, onFilter: () => undefined } : cur.a))
+  let ui = await $.ui.mount({ ...mountProps, surface: 'desktop' } as any)
+  expect(await ui.find({ key: 'start-app' })).toBeUndefined()
+  expect(await ui.find({ key: 'start-filter' })).toBeDefined()
+  const keys = (await ui.findAll({})).map((n: any) => String(n.key ?? '')).filter(k => k.startsWith('start-app-'))
+  expect(keys.length).toBe(20)
+  expect(keys[0]).toBe('start-app-60')
+  await ui.unmount()
+  withFilter = false
+  ui = await $.ui.mount({ ...mountProps, requestId: 's-nf', surface: 'terminal' } as any)
+  expect(await ui.find({ key: 'start-app' })).toBeUndefined()
+  const k2 = (await ui.findAll({})).map((n: any) => String(n.key ?? '')).filter(k => k.startsWith('start-app-'))
+  expect(k2.length).toBe(30)
+  await ui.unmount()
+})
+
+test('filterApps: name part or number prefix, recent first', () => {
+  const apps = [{ id: '7', name: '在庫' }, { id: '70', name: '日報' }, { id: '12', name: '在庫一覧' }]
+  expect(filterApps(apps, '在庫').map(a => a.id)).toEqual(['7', '12'])
+  expect(filterApps(apps, '7').map(a => a.id)).toEqual(['7', '70'])
+  expect(filterApps(apps, '', ['12']).map(a => a.id)).toEqual(['12', '7', '70'])
+  expect(filterApps(apps, 'なし')).toEqual([])
 })
