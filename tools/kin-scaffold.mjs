@@ -127,6 +127,9 @@ const RULES = `// ---- このプラグインの決まり(Claude は編集時も�
 // 4. 見た目: 設定画面は 51-modern-default の kintoneplugin-* クラスだけで組む。本体は relay-ui の部品
 //    (headerButton・band・notice・panel)を使い、独自 CSS で色・影・角丸を足さない。文言は機能名。
 //    エラーと注意は kintoneplugin-alert。
+// 5. スマホ用(mobile.js)では kintone.mobile.app.* を使う。kintone.app.getId() はスマホでは null。
+//    PC とスマホで共通の処理では、アプリ番号を RelayUI.appId() で取る。
+// 6. 保存を止める処理は、調べられなかった時に黙って保存を通さない。止めて、理由の分かるメッセージを出す。
 `;
 
 function eventJs(kind, fields, isMobile, title) {

@@ -1470,6 +1470,9 @@ kintone のプラグインを作る・直す時は、kintone 標準の見た目�
 - 文言は機能名。製品名・会社名を画面に出さない。
 - エラーと注意は kintoneplugin-alert。
 - kintone の内部 DOM に触らない(公式 API が返す要素と自分の要素だけ)。
+- スマホ用の JS(mobile.js)では kintone.mobile.app.*(getId・record.get など)を使う。kintone.app.getId() はスマホの画面では null になる。PC とスマホで同じ処理を使う時は、アプリ番号を同梱の RelayUI.appId() で取る。
+- 保存を止める処理(*.submit で event.error を入れる物)は、API の失敗などで調べられなかった時に黙って保存を通さない。保存を止めて、理由の分かるメッセージを出す。
+- 最後の報告では、依頼に書かれた画面(PC の追加・編集・一覧の編集、スマホなど)のうち実際に試していない物を名前で挙げて「試していません」と書く。
 - 反映後に kin_probe を screenshots: true で1回だけ呼び、縮小1枚を見て崩れがあれば直す。2回目は見ない。`
 const LOOKS = { id: 'plugbits-relay:looks', text: LOOKS_TEXT, scope: 'session' } as const
 

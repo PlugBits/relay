@@ -15,13 +15,15 @@
  *  - 利用者のデータは textContent で入れる(innerHTML に値を入れない)。
  *  - 依存なし。グローバルは window.RelayUI だけ。既に同じか新しい版があれば上書きしない。
  *
- * API: version / headerButton / band / notice / clearNotice / panel / togglePanel
+ * API: version / appId / headerButton / band / notice / clearNotice / panel / togglePanel
+ *  - appId(): 今の画面のアプリ番号(PC とスマホの両方で使える。取れなければ null)。
+ *    スマホの画面では kintone.app.getId() が null になるので、PC/スマホ共通の処理はこれを使う。
  * 置き場の要素が取れない時は何もせず null を返す(例外を投げない)。同じ id は更新して返す。
  */
 (function () {
   'use strict';
 
-  var VERSION = '0.5.0';
+  var VERSION = '0.5.1';
 
   function verNum(v) {
     var p = String(v || '0').split('.');
@@ -233,8 +235,21 @@
     return panel(opts);
   }
 
+  // PC とスマホで同じに使える、今の画面のアプリ番号(取れなければ null)。
+  // スマホの画面では kintone.app.getId() が null になるため、kintone.mobile.app.getId() を先に見る。
+  function appId() {
+    try {
+      if (kintone.mobile && kintone.mobile.app && typeof kintone.mobile.app.getId === 'function') {
+        var m = kintone.mobile.app.getId();
+        if (m) return m;
+      }
+    } catch (e) { /* PC の画面では無い事がある */ }
+    try { return kintone.app.getId() || null; } catch (e2) { return null; }
+  }
+
   window.RelayUI = {
     version: VERSION,
+    appId: appId,
     headerButton: headerButton,
     band: band,
     notice: notice,
