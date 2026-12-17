@@ -807,6 +807,22 @@ test('undo: 前の版が控えにあれば再アップロードして PUT し、
   });
 });
 
+test('undo: 同じ控えの場所に試し用レコードの記録(test-records.json)があっても、それを掴まずに前の版へ戻す(12/17)', async () => {
+  await withPluginDir('kin-undo-testrec-', async ({ state, pluginDir, backupDir, run }) => {
+    const first = await run(['deploy', pluginDir, '42']);
+    await run(['deploy', pluginDir, '42']);
+    const bk = walk(backupDir).find((f) => /\/42\/[^/]+\.json$/.test(f));
+    assert.ok(bk, '控えがある');
+    writeFileSync(join(dirname(bk), 'test-records.json'), JSON.stringify({ items: [] }));
+    const u = await run(['undo', '42']);
+    assert.equal(u.code, 0, u.stderr);
+    assert.equal(u.json.restored, true, '試し用レコードの記録ではなく、deploy の控えで戻す');
+    assert.equal(state.pluginPutCalls.at(-1).id, first.json.pluginId);
+    const list = await run(['backups', '42']);
+    assert.ok(!JSON.stringify(list.json).includes('test-records.json'), 'backups の一覧にも出さない');
+  });
+});
+
 test('undo: 元はアプリに無かったプラグインは「戻せません」と正直に返し、何も消さない・反映もしない', async () => {
   await withPluginDir('kin-undo-cannot-', async ({ state, pluginDir, run }) => {
     await run(['deploy', pluginDir, '42']);

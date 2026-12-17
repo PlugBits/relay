@@ -204,7 +204,8 @@ async function writeBackup(env, appId, pluginId) {
 
 function latestBackup(env, appId) {
   const dir = join(hostDir(env), String(appId));
-  const last = listSorted(dir, (f) => f.endsWith('.json') && !f.endsWith('.undone.json') && !f.startsWith('form-')).pop();
+  // test-records.json(kin-records の試し用レコードの記録)は控えではない。名前順で日時名より後に来て、戻すが掴んでいた(12/17)
+  const last = listSorted(dir, (f) => f.endsWith('.json') && !f.endsWith('.undone.json') && !f.startsWith('form-') && f !== 'test-records.json').pop();
   if (!last) return null;
   const file = join(dir, last);
   return { file, body: JSON.parse(readFileSync(file, 'utf8')) };
@@ -988,7 +989,7 @@ function listBackupFiles(env, appId) {
     : [join(hd, String(appId))];
   const out = [];
   for (const d of appDirs) {
-    for (const f of listSorted(d, (x) => x.endsWith('.json'))) out.push(join(d, f));
+    for (const f of listSorted(d, (x) => x.endsWith('.json') && x !== 'test-records.json')) out.push(join(d, f));
   }
   return out;
 }
