@@ -36,7 +36,7 @@
 // chromium が起動できない・ログインできない時は画面チェックだけ省略(ok:true, skipped:true)して返す。
 // 反映(deploy)は止めない。chromium の入れ方は /kin doctor が案内する。
 
-import { chromium } from 'playwright';
+// playwright は任意。無ければ画面チェックだけ省略する(下の launch の所で読む)
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -1003,6 +1003,13 @@ async function main() {
   const skippedActions = steps ? { actions: steps.map((s, i) => ({ i: i + 1, kind: s.kind, ok: false, skipped: true, ms: 0 })) } : {};
 
   applyNativeLibs();
+  let chromium;
+  try {
+    ({ chromium } = await import('playwright'));
+  } catch {
+    emitSkipped(args, 'no-playwright', 'playwright が入っていない・任意。/kin doctor を参照', skippedActions);
+    return;
+  }
   let browser;
   try {
     browser = await chromium.launch({

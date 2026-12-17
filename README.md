@@ -47,17 +47,9 @@ claude plugin install plugbits-relay@plugbits-relay --scope user
 - Claude Code が 2.1.287 より古いと、`Hook load failed: expected record at hooks` と出ます。`claude update` で更新してください。
 - デスクトップアプリの入力欄に `/kin はここでは使用できないコマンドです` と出ても、コマンドは届いて動きます。無視して大丈夫です。
 
-依存(`node_modules`)は導入の時に Claude Code が入れます。続けて `/kin doctor` を打ち、`deps` が OK なら準備完了です。もし `deps` が NG なら、直し方の行に出るとおり端末で次を一度だけ実行してください(この mod が自分で入れることはありません)。
+反映に要る物は mod に同梱しているので、追加で入れる物はありません。`/kin doctor` を打ち、`deps` が OK なら準備完了です。
 
-```
-cd <プラグインのフォルダ> && npm ci --omit=dev
-```
-
-画面チェック(ブラウザでの確認)を使うなら、必要に応じて次も実行します。画面チェックが無くても反映は動きます(画面チェックだけ「省略」になります)。
-
-```
-npx playwright install chromium
-```
+画面チェック(ブラウザでの確認)は任意です。無くても反映は動きます(画面チェックだけ「省略」になります)。使うなら、`/kin doctor` の playwright・chromium の行に出る直し方を端末で一度だけ実行してください(この mod が自分で入れることはありません)。
 
 ブラウザが別の場所にある端末では、環境変数で教えます。
 
@@ -171,7 +163,7 @@ Claude が作るプラグインは、最初から kintone 標準の見た目で�
 - アプリからのプラグインの取り外しと、その取り消しはできません(公式 API が無い)。
 - customize の FILE 指定の取り消しはできません。
 - SSO や 2 要素認証のある環境では画面チェックにログインできません。「画面チェックは省略(ログイン不可・反映は済)」と返します。反映は通ります。
-- 画面チェックには chromium が要ります。無い環境では省略になります。
+- 画面チェックには playwright と chromium が要ります(任意)。無い環境では省略になります。
 - スマホでは pane が出ません。
 - 反映は 60 秒、画面チェックは 120 秒(操作つきは 240 秒)、ビルドは 200 秒で打ち切り、「時間切れ」と返します。どこまで進んだかは `/kin <アプリ番号>` で確かめてください。
 - 例の記述は example.cybozu.com・アプリ 42 のようなダミーです。自分の環境の値に読み替えてください。
@@ -181,3 +173,5 @@ Claude が作るプラグインは、最初から kintone 標準の見た目で�
 MIT(LICENSE を参照)。作者: PlugBits
 
 同梱の `tools/assets/51-modern-default.css` は Cybozu の著作物で、MIT License です(ファイル冒頭の表記のまま同梱)。
+
+同梱の `tools/vendor/plugin-packer.mjs` は @kintone/plugin-packer(Cybozu・MIT)とその依存を1ファイルに束ねたものです。各パッケージのライセンスは `tools/vendor/THIRD_PARTY_LICENSES.txt` にあります。

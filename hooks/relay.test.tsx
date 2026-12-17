@@ -1,4 +1,5 @@
 import { expect, test } from 'claude-code/testing'
+import { formatDoctor, mdDoctor } from './format.js'
 
 const PANE = {
   plugin: 'plugbits-relay',
@@ -1234,11 +1235,11 @@ test('deps missing: ERR_MODULE_NOT_FOUND becomes one guidance line in the pane a
   })
   await $.session.start(START)
   const r = await callTool($, 'kin_apps')
-  expect(r).toMatch(/プラグイン作成 mod の依存が入っていません。\/kin doctor を見てください\(端末で npm ci が要ります\)/)
+  expect(r).toMatch(/プラグイン作成 mod のファイルが欠けています。\/kin doctor を見てください\(プラグインの画面から入れ直すと直ります\)/)
   expect(r).not.toMatch(/ERR_MODULE_NOT_FOUND|Cannot find package/)
   await $.command.run({ command: 'kin', args: 'connect' } as any)
   const shown = await paneTexts($, 'terminal')
-  expect(shown).toMatch(/プラグイン作成 mod の依存が入っていません/)
+  expect(shown).toMatch(/プラグイン作成 mod のファイルが欠けています/)
   expect(shown).not.toMatch(/ERR_MODULE_NOT_FOUND|Cannot find package/)
 })
 
@@ -2427,4 +2428,24 @@ test('tools: kin_deploy behind a running save-deploy waits through $.process.run
   expect(text).toContain('反映しました')
   expect(text).not.toContain('tool_failed')
   expect(deploys(calls).length).toBe(2)
+})
+
+// ---- 1.3.0 依存の同梱: playwright・chromium は任意。無くても「直すところ」にしない ----
+test('1.3.0 doctor: optional items show as – (not ✗), the head says usable, the digest says 任意', async () => {
+  const res = {
+    ok: true,
+    checks: [
+      { name: 'deps', ok: true, message: 'deploy に要る物は同梱済みです' },
+      { name: 'playwright', ok: false, warn: true, message: '任意・入っていません', fix: '入れると画面チェックが使えます(任意)' },
+    ],
+  }
+  const raw = { stdout: '', stderr: '', code: 0 }
+  const lines = formatDoctor(res, raw).map(l => l.text).join('\n')
+  expect(lines).toMatch(/✓ 使えます/)
+  expect(lines).not.toMatch(/直すところ/)
+  expect(lines).not.toMatch(/✗/)
+  expect(lines).toMatch(/– playwright: 任意/)
+  const md = mdDoctor(res, raw)
+  expect(md).toMatch(/\| playwright \| 任意 /)
+  expect(md).not.toMatch(/NG/)
 })

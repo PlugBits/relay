@@ -25,8 +25,8 @@ export function parseLastJson(stdout: string): Json | null {
   return null
 }
 
-// 道具の依存(npm ci)が入っていない時の出力。生のエラーの代わりにこの一文を出す
-export const DEPS_MESSAGE = 'プラグイン作成 mod の依存が入っていません。/kin doctor を見てください(端末で npm ci が要ります)'
+// 道具の読み込みに失敗した時(同梱ファイルが欠けた写しなど)の出力。生のエラーの代わりにこの一文を出す
+export const DEPS_MESSAGE = 'プラグイン作成 mod のファイルが欠けています。/kin doctor を見てください(プラグインの画面から入れ直すと直ります)'
 export const isDepsMissing = (raw: { stdout?: string; stderr?: string }): boolean =>
   /ERR_MODULE_NOT_FOUND|Cannot find package/.test(`${raw.stderr ?? ''}\n${raw.stdout ?? ''}`)
 
@@ -172,7 +172,7 @@ const screenParts = (sc: Json): { dialog: string; text: string; buttons: string;
 const openedText = (o: Json): string => `開いた画面: ${o.page ?? '?'}${o.recordId ? ` レコード#${o.recordId}` : ''}${o.url ? ` ${clip(String(o.url), 160)}` : ''}`
 
 // 画面チェックの省略(chromium が無い・ログイン不可)。失敗ではない: 反映は済んでいる
-export const SKIP_REASON: Record<string, string> = { 'no-browser': 'ブラウザが無い', login: 'ログイン不可' }
+export const SKIP_REASON: Record<string, string> = { 'no-browser': 'ブラウザが無い', 'no-playwright': 'playwright が無い・任意', login: 'ログイン不可' }
 export const skippedText = (res: Json): string =>
   redact(`画面チェックは省略(${String(res.reason ?? SKIP_REASON[String(res.skipCode)] ?? '理由不明')}・反映は済)`)
 
@@ -551,9 +551,11 @@ export function mdConnStatus(res: Json | null, raw: Raw): string {
 export function formatDoctor(res: Json | null, raw: Raw): RelayLine[] {
   if (!res || !Array.isArray(res.checks)) return [{ text: '診断 (doctor)', tone: 'head' }, ...errorLines(res, raw)]
   const checks = res.checks as Json[]
-  const out: RelayLine[] = [{ text: `診断 (doctor) ${res.ok ? '✓ すべて通りました' : '✗ 直すところがあります'}`, tone: res.ok ? 'ok' : 'head' }]
+  const optOff = checks.some(c => !c.ok && c.warn)
+  const out: RelayLine[] = [{ text: `診断 (doctor) ${res.ok ? (optOff ? '✓ 使えます(任意の項目は未設定)' : '✓ すべて通りました') : '✗ 直すところがあります'}`, tone: res.ok ? 'ok' : 'head' }]
   for (const c of checks) {
-    out.push({ text: `  ${c.ok ? '✓' : '✗'} ${redact(String(c.name))}: ${redact(String(c.message ?? ''))}`, tone: c.ok ? 'ok' : 'err' })
+    // warn は任意の項目(無くても deploy は動く)。赤い × にしない
+    out.push({ text: `  ${c.ok ? '✓' : c.warn ? '–' : '✗'} ${redact(String(c.name))}: ${redact(String(c.message ?? ''))}`, tone: c.ok ? 'ok' : c.warn ? 'dim' : 'err' })
     if (!c.ok && c.fix) for (const l of redact(String(c.fix)).split('\n')) out.push({ text: `      → ${l}`, tone: 'dim' })
   }
   return out
@@ -561,7 +563,7 @@ export function formatDoctor(res: Json | null, raw: Raw): RelayLine[] {
 
 export function mdDoctor(res: Json | null, raw: Raw): string {
   if (!res || !Array.isArray(res.checks)) return digestError('診断できません', res, raw)
-  const rows = (res.checks as Json[]).map(c => `| ${cell(c.name)} | ${c.ok ? 'OK' : 'NG'} ${cell(short(String(c.message ?? ''), 100))}${c.ok || !c.fix ? '' : ` → ${cell(short(String(c.fix), 140))}`} |`)
+  const rows = (res.checks as Json[]).map(c => `| ${cell(c.name)} | ${c.ok ? 'OK' : c.warn ? '任意' : 'NG'} ${cell(short(String(c.message ?? ''), 100))}${c.ok || !c.fix ? '' : ` → ${cell(short(String(c.fix), 140))}`} |`)
   return clipDigest([`mod からの報告: 診断 ${res.ok ? '(すべて OK)' : '(直すところあり)'}`, '| 項目 | 結果 |', '|---|---|'], rows)
 }
 

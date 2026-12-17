@@ -26,7 +26,7 @@ import {
 import { homedir } from 'node:os';
 import { join, resolve, basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { packPluginFromManifest } from '@kintone/plugin-packer/from-manifest';
+import { packPluginFromManifest } from './vendor/plugin-packer.mjs'; // 同梱(node_modules 不要)
 import { loadKinEnv, authHeaders, assertAppAllowed, KinEnvError } from './kin-env.mjs';
 
 const DEPLOY_POLL_MS = 1000;

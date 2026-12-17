@@ -41,7 +41,8 @@ test('chromium が無い(RELAY_CHROMIUM が存在しない)→ 警告・全体�
   const c = by(r, 'chromium');
   assert.equal(c.ok, false);
   assert.equal(c.warn, true);
-  assert.equal(c.fix, '画面チェックを使うなら: npx playwright install chromium(この mod は自動では入れません)');
+  assert.match(c.fix, /^入れると画面チェックが使えます\(任意\)/);
+  assert.match(c.message, /^任意/);
   assert.equal(by(r, 'node').ok, true);
   assert.equal(by(r, 'connection').ok, true);
   assert.equal(by(r, 'reachable').ok, true);
@@ -80,4 +81,12 @@ test('probe が 404 なら reachable NG、401 なら ok', async () => {
   assert.equal(by(r, 'reachable').ok, false);
   assert.equal(r.json.ok, false);
   assert.equal(by(await doctor({ RELAY_CHROMIUM: process.execPath }), 'reachable').ok, true);
+});
+
+test('deps: 同梱の plugin-packer があれば ok(node_modules は見ない)', async () => {
+  const r = await doctor({ RELAY_CHROMIUM: process.execPath });
+  const d = by(r, 'deps');
+  assert.equal(d.ok, true);
+  assert.equal(d.fix, undefined);
+  assert.match(d.message, /同梱/);
 });

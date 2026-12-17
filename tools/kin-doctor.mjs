@@ -8,18 +8,13 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { cmdStatus, probeHost, ProfileError } from './kin-profile.mjs';
 
-const CHROMIUM_FIX = '画面チェックを使うなら: npx playwright install chromium(この mod は自動では入れません)';
-
-// プラグインの根(tools/ の1つ上)。marketplace 経由の導入は node_modules が無いので、まず依存の有無を見る
+// プラグインの根(tools/ の1つ上)。プラグインの画面から入れた写しには node_modules が無い。
+// deploy に要る物(plugin-packer)は tools/vendor/ に束ねて同梱しているので、それがあれば足りる。
+// playwright・chromium は画面チェック用の任意。無くても deploy は動く。
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const DEPS = ['@kintone/plugin-packer', 'playwright'];
-// node の解決と同じに、根から上へ node_modules/<pkg>/package.json を探す(依存を import せずに確かめる)
-function hasPackage(pkg, from = ROOT) {
-  for (let dir = from; ; dir = dirname(dir)) {
-    if (existsSync(join(dir, 'node_modules', pkg, 'package.json'))) return true;
-    if (dirname(dir) === dir) return false;
-  }
-}
+const VENDOR = join(ROOT, 'tools', 'vendor', 'plugin-packer.mjs');
+const PLAYWRIGHT_FIX = `入れると画面チェックが使えます(任意): 端末で cd "${ROOT}" && npm i --no-save playwright@1.61.1 && npx playwright install chromium`;
+const CHROMIUM_FIX = '入れると画面チェックが使えます(任意): 端末で npx playwright install chromium';
 
 export async function runDoctor({ fetchImpl } = {}) {
   const checks = [];
@@ -30,10 +25,10 @@ export async function runDoctor({ fetchImpl } = {}) {
     checks.push(c);
   };
 
-  const missing = DEPS.filter((d) => !hasPackage(d));
-  add('deps', missing.length === 0,
-    missing.length === 0 ? `依存(${DEPS.join('・')})があります` : `依存が入っていません: ${missing.join('・')}`,
-    missing.length === 0 ? undefined : `端末で: cd ${ROOT} && npm ci --omit=dev(この mod は自動では入れません)`);
+  const hasVendor = existsSync(VENDOR);
+  add('deps', hasVendor,
+    hasVendor ? 'deploy に要る物は同梱済みです(追加の導入は要りません)' : 'mod のファイルが欠けています(tools/vendor/plugin-packer.mjs)',
+    hasVendor ? undefined : 'プラグインの画面から mod を入れ直してください');
 
   const major = Number(process.versions.node.split('.')[0]);
   add('node', major >= 20, `Node ${process.versions.node}`, major >= 20 ? undefined : 'Node 20 以上を入れてください');
@@ -63,8 +58,7 @@ export async function runDoctor({ fetchImpl } = {}) {
     ({ chromium } = await import('playwright'));
     add('playwright', true, 'playwright を読み込めます');
   } catch {
-    add('playwright', false, 'playwright を読み込めません(画面チェックだけ省略されます。deploy は動きます)',
-      `端末で: cd ${ROOT} && npm ci --omit=dev(この mod は自動では入れません)`, true);
+    add('playwright', false, '任意・入っていません(画面チェックだけ省略されます。deploy は動きます)', PLAYWRIGHT_FIX, true);
   }
 
   const explicit = process.env.RELAY_CHROMIUM;
@@ -74,7 +68,7 @@ export async function runDoctor({ fetchImpl } = {}) {
   if (exe && existsSync(exe)) {
     add('chromium', true, `chromium があります${explicit ? '(RELAY_CHROMIUM)' : ''}`);
   } else {
-    add('chromium', false, '画面チェックに必要な chromium がありません(deploy は動きます。画面チェックは省略されます)', CHROMIUM_FIX, true);
+    add('chromium', false, '任意・入っていません(画面チェックだけ省略されます。deploy は動きます)', chromium ? CHROMIUM_FIX : PLAYWRIGHT_FIX, true);
   }
 
   const libs = process.env.RELAY_NATIVE_LIBS;
